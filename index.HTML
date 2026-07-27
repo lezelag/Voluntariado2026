@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoVoluntarios - Panel de Administración</title>
+    <!-- Librería para el gráfico de barras -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* Paleta de colores inspirada en la naturaleza */
+        :root {
+            --verde-bosque: #2E7D32;
+            --verde-hoja: #4CAF50;
+            --verde-claro: #E8F5E9;
+            --tierra: #5D4037;
+            --arena: #FFF8E1;
+            --blanco: #FFFFFF;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--verde-claro);
+            color: var(--tierra);
+            margin: 0;
+            padding: 0;
+        }
+
+        header {
+            background-color: var(--verde-bosque);
+            color: var(--blanco);
+            padding: 1.5rem;
+            text-align: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 2rem auto;
+            padding: 0 1rem;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+        }
+
+        .card {
+            background: var(--blanco);
+            padding: 1.5rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            border-top: 4px solid var(--verde-hoja);
+        }
+
+        .card-full {
+            grid-column: 1 / -1;
+        }
+
+        h2 {
+            margin-top: 0;
+            color: var(--verde-bosque);
+        }
+
+        label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: bold;
+        }
+
+        input, select, button {
+            width: 100%;
+            padding: 0.75rem;
+            margin-bottom: 1rem;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        button {
+            background-color: var(--verde-hoja);
+            color: var(--blanco);
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.3s;
+        }
+
+        button:hover {
+            background-color: var(--verde-bosque);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+        }
+
+        th, td {
+            padding: 0.75rem;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+
+        th {
+            background-color: var(--verde-claro);
+            color: var(--verde-bosque);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🌱 Panel de EcoVoluntarios</h1>
+        <p>Gestión y Desempeño Ambiental</p>
+    </header>
+
+    <div class="container">
+        <!-- Formulario: Registrar Voluntario -->
+        <div class="card">
+            <h2>Nuevo Voluntario</h2>
+            <form id="formVoluntario">
+                <label for="nombre">Nombre Completo</label>
+                <input type="text" id="nombre" required placeholder="Ej. Ana García">
+                <button type="submit">Registrar Voluntario</button>
+            </form>
+        </div>
+
+        <!-- Formulario: Asignar Puntos -->
+        <div class="card">
+            <h2>Asignar Puntos</h2>
+            <form id="formPuntos">
+                <label for="selectVoluntario">Seleccionar Voluntario</label>
+                <select id="selectVoluntario" required>
+                    <option value="">Selecciona alguien...</option>
+                </select>
+
+                <label for="tipoTarea">Tipo de Acción</label>
+                <select id="tipoTarea" onchange="togglePuntosManuales()" required>
+                    <option value="10">Reforestación (10 pts)</option>
+                    <option value="5">Limpieza de playa (5 pts)</option>
+                    <option value="15">Taller educativo (15 pts)</option>
+                    <option value="manual">Personalizado (Ingresar puntos)</option>
+                </select>
+
+                <div id="divPuntosManuales" style="display: none;">
+                    <label for="puntosManuales">Puntos a otorgar</label>
+                    <input type="number" id="puntosManuales" min="1" placeholder="Ej. 7">
+                </div>
+
+                <button type="submit">Sumar Puntos</button>
+            </form>
+        </div>
+
+        <!-- Gráfico de Desempeño -->
+        <div class="card card-full">
+            <h2>Desempeño Global (Gráfico)</h2>
+            <canvas id="graficoPuntos"></canvas>
+        </div>
+
+        <!-- Tabla de Voluntarios -->
+        <div class="card card-full">
+            <h2>Lista de Voluntarios</h2>
+            <table id="tablaVoluntarios">
+                <thead>
+                    <tr>
+                        <th>Nombre</th>
+                        <th>Puntos Acumulados</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Se llena con JavaScript -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // INICIALIZACIÓN DE DATOS (Persistencia Local)
+        let voluntarios = JSON.parse(localStorage.getItem('ecoVoluntarios')) || [];
+        let chartInstance = null;
+
+        // ELEMENTOS DEL DOM
+        const formVoluntario = document.getElementById('formVoluntario');
+        const formPuntos = document.getElementById('formPuntos');
+        const selectVoluntario = document.getElementById('selectVoluntario');
+        const tipoTarea = document.getElementById('tipoTarea');
+        const divPuntosManuales = document.getElementById('divPuntosManuales');
+        const puntosManuales = document.getElementById('puntosManuales');
+        const tbodyVoluntarios = document.querySelector('#tablaVoluntarios tbody');
+
+        // FUNCIÓN: Mostrar input manual si elige "Personalizado"
+        function togglePuntosManuales() {
+            if (tipoTarea.value === 'manual') {
+                divPuntosManuales.style.display = 'block';
+                puntosManuales.required = true;
+            } else {
+                divPuntosManuales.style.display = 'none';
+                puntosManuales.required = false;
+            }
+        }
+
+        // FUNCIÓN: Registrar nuevo voluntario
+        formVoluntario.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const nombre = document.getElementById('nombre').value.trim();
+            
+            // Verificar que no exista
+            if (voluntarios.find(v => v.nombre.toLowerCase() === nombre.toLowerCase())) {
+                alert('Este voluntario ya está registrado.');
+                return;
+            }
+
+            voluntarios.push({ nombre: nombre, puntos: 0 });
+            guardarDatos();
+            actualizarUI();
+            formVoluntario.reset();
+        });
+
+        // FUNCIÓN: Asignar puntos
+        formPuntos.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const index = selectVoluntario.value;
+            let puntosASumar = 0;
+
+            if (tipoTarea.value === 'manual') {
+                puntosASumar = parseInt(puntosManuales.value);
+            } else {
+                puntosASumar = parseInt(tipoTarea.value);
+            }
+
+            voluntarios[index].puntos += puntosASumar;
+            guardarDatos();
+            actualizarUI();
+            formPuntos.reset();
+            togglePuntosManuales();
+        });
+
+        // FUNCIÓN: Guardar en LocalStorage
+        function guardarDatos() {
+            localStorage.setItem('ecoVoluntarios', JSON.stringify(voluntarios));
+        }
+
+        // FUNCIÓN: Actualizar toda la interfaz (Tabla, Select y Gráfico)
+        function actualizarUI() {
+            // 1. Limpiar y llenar Select
+            selectVoluntario.innerHTML = '<option value="">Selecciona alguien...</option>';
+            // 2. Limpiar tabla
+            tbodyVoluntarios.innerHTML = '';
+            
+            // Arrays para el gráfico
+            const nombres = [];
+            const puntos = [];
+
+            // Ordenar voluntarios por puntos (de mayor a menor)
+            const voluntariosOrdenados = [...voluntarios].sort((a, b) => b.puntos - a.puntos);
+
+            voluntarios.forEach((vol, index) => {
+                // Llenar select
+                const option = document.createElement('option');
+                option.value = index;
+                option.textContent = vol.nombre;
+                selectVoluntario.appendChild(option);
+
+                // Preparar datos para el gráfico
+                nombres.push(vol.nombre);
+                puntos.push(vol.puntos);
+            });
+
+            // Llenar tabla ordenada
+            voluntariosOrdenados.forEach(vol => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td>${vol.nombre}</td><td><strong>${vol.puntos}</strong> pts</td>`;
+                tbodyVoluntarios.appendChild(tr);
+            });
+
+            actualizarGrafico(nombres, puntos);
+        }
+
+        // FUNCIÓN: Renderizar Gráfico con Chart.js
+        function actualizarGrafico(nombres, puntos) {
+            const ctx = document.getElementById('graficoPuntos').getContext('2d');
+            
+            if (chartInstance) {
+                chartInstance.destroy(); // Destruir gráfico anterior para redibujar
+            }
+
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: nombres,
+                    datasets: [{
+                        label: 'Puntos de Voluntariado',
+                        data: puntos,
+                        backgroundColor: '#4CAF50', // Verde hoja
+                        borderColor: '#2E7D32', // Verde bosque
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                precision: 0 // Solo números enteros
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Iniciar la app
+        actualizarUI();
+    </script>
+</body>
+</html>
